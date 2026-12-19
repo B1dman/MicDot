@@ -27,6 +27,8 @@ class Meter:IDisposable{
 }
 class MicDot:Form{
  Meter output=new Meter();
+ MicDotMixer.MixerPopupForm mixer;
+ MicDotMixer.SettingsHubForm settingsHub;
  float music;
  [DllImport("user32.dll")]static extern bool UpdateLayeredWindow(IntPtr hwnd,IntPtr dst,ref Point pt,ref Size size,IntPtr src,ref Point origin,int color,ref int blend,int flags);
  [DllImport("gdi32.dll")]static extern IntPtr CreateCompatibleDC(IntPtr dc);
@@ -265,16 +267,34 @@ static void Draw(Graphics g,bool? mute,Keys shortcut,bool sim,int w,float music,
  g.DrawString(mute==null?"UNKNOWN":mute.Value?"MIC OFF":"MIC ON",font,solid,new RectangleF(mute==null?-45:-21,-15,mute==null?90:65,30),fmt);
  }
  g.Restore(tag);
- using(var badge=Round(w-90,18,44,28)){using(var keyFill=new SolidBrush(Color.FromArgb(n==10?50:174,Color.White)))g.FillPath(keyFill,badge);using(var p=new Pen(Color.FromArgb(85,sub)))g.DrawPath(p,badge);}
- Label(g,shortcut==Keys.None?"—":shortcut.ToString(),12,w-90,17,44,30,sub);
+ using(var badge=Round(w-120,18,44,28)){using(var keyFill=new SolidBrush(Color.FromArgb(n==10?50:174,Color.White)))g.FillPath(keyFill,badge);using(var p=new Pen(Color.FromArgb(85,sub)))g.DrawPath(p,badge);}
+ Label(g,shortcut==Keys.None?"—":shortcut.ToString(),12,w-120,17,44,30,sub);
+ // Anime-themed compact mixer slider button (matches unified click zone w-86..w-54)
+ using(var mpBg=new SolidBrush(Color.FromArgb(n==10?46:168,Color.White)))
+ using(var mpPath=Round(w-71,19,26,26))
+ using(var mpBd=new Pen(Color.FromArgb(85,sub)))
+ {g.FillPath(mpBg,mpPath);g.DrawPath(mpBd,mpPath);}
+ using(var mpen=new Pen(sub,1.65f)){
+ mpen.StartCap=mpen.EndCap=LineCap.Round;
+ int mx=w-65;
+ g.DrawLine(mpen,mx,26,mx+14,26);g.DrawLine(mpen,mx,32,mx+14,32);g.DrawLine(mpen,mx,38,mx+14,38);
+ using(var kb=new SolidBrush(sub)){
+ g.FillEllipse(kb,mx+8,23.8f,4.5f,4.5f);g.FillEllipse(kb,mx+2,29.8f,4.5f,4.5f);g.FillEllipse(kb,mx+10,35.8f,4.5f,4.5f);}}
  Star(g,w-26,33,10,sub);Star(g,w-17,24,4,sub);return;}
  g.FillEllipse(tint,12,11,42,42);
  using(var p=new Pen(c,2)){g.FillRectangle(ink,28,25,10,6);g.FillEllipse(ink,28,20,10,10);g.FillEllipse(ink,28,26,10,10);g.DrawArc(p,24,21,18,19,0,180);g.DrawLine(p,33,40,33,44);g.DrawLine(p,28,44,38,44);
  if(mute==true){using(var edge=new Pen(bottom,5))g.DrawLine(edge,22,42,44,20);g.DrawLine(p,22,42,44,20);}}
- Label(g,sim?"演示模式":"MicDot  /  默认输入",11,54,8,w-151,18,sub);
- Label(g,mute==null?"状态不可用":mute.Value?"麦克风已静音":"麦克风已开启",17,54,23,w-151,30,c);
- using(var badge=Round(w-94,17,46,30))g.FillPath(tint,badge);
- Label(g,shortcut==Keys.None?"—":shortcut.ToString(),13,w-94,17,46,30,c);
+ Label(g,sim?"演示模式":"MicDot  /  默认输入",11,54,8,w-184,18,sub);
+ Label(g,mute==null?"状态不可用":mute.Value?"麦克风已静音":"麦克风已开启",17,54,23,w-184,30,c);
+ using(var badge=Round(w-122,17,46,30))g.FillPath(tint,badge);
+ Label(g,shortcut==Keys.None?"—":shortcut.ToString(),13,w-122,17,46,30,c);
+ // Compact Apple-style mixer slider button (opens per-app volume popup)
+ using(var mpen=new Pen(sub,1.8f)){
+ mpen.StartCap=mpen.EndCap=LineCap.Round;
+ int mx=w-67;
+ g.DrawLine(mpen,mx,24,mx+14,24);g.DrawLine(mpen,mx,32,mx+14,32);g.DrawLine(mpen,mx,40,mx+14,40);
+ using(var kb=new SolidBrush(sub)){
+ g.FillEllipse(kb,mx+8,21.5f,5,5);g.FillEllipse(kb,mx+2,29.5f,5,5);g.FillEllipse(kb,mx+10,37.5f,5,5);}}
  using(var pen=new Pen(sub,1.6f))using(var half=new SolidBrush(sub)){
  if(n==8){pen.Color=half.Color=Color.FromArgb(255,245,214);using(var bg=new SolidBrush(Color.FromArgb(75,22,64)))g.FillEllipse(bg,w-40,20,24,24);}g.DrawEllipse(pen,w-37,23,18,18);g.FillPie(half,w-37,23,18,18,-90,180);}
  }}
@@ -300,6 +320,8 @@ MicDot(bool sim){
  var menu=new ContextMenuStrip();ContextMenuStrip=menu;
  menu.Items.Add(sim?"演示模式 · 不控制设备":"仅控制 Windows 默认输入").Enabled=false;
  menu.Items.Add("切换静音",null,delegate{RefreshMic(true);});
+ menu.Items.Add("分控混音 · 应用音量",null,delegate{ToggleMixer();});
+ menu.Items.Add("设置与皮肤控制台",null,delegate{ShowSettingsHub();});
  var styles=new ToolStripMenuItem("切换风格");menu.Items.Add(styles);
  for(int i=0;i<names.Length;i++){
  int v=i;var item=new ToolStripMenuItem(names[v],Thumb(v),delegate{Style(v);});
@@ -318,10 +340,29 @@ MicDot(bool sim){
  MouseDown+=(s,e)=>{if(e.Button!=MouseButtons.Left)return;start=Cursor.Position;origin=Location;drag=false;Capture=true;};
  MouseMove+=(s,e)=>{if(!Capture||e.Button!=MouseButtons.Left)return;Point p=Cursor.Position;int dx=p.X-start.X,dy=p.Y-start.Y;
  if(Math.Abs(dx)>3||Math.Abs(dy)>3)drag=true;if(drag)Fit(new Point(origin.X+dx,origin.Y+dy));};
- MouseUp+=(s,e)=>{if(e.Button!=MouseButtons.Left)return;Capture=false;if(drag){center=Left+Width/2;Save();}else if(e.X>=Width-56)Style((theme+1)%names.Length);else RefreshMic(true);drag=false;};
+ MouseUp+=(s,e)=>{if(e.Button!=MouseButtons.Left)return;Capture=false;if(drag){center=Left+Width/2;Save();}else if(e.X>=Width-54)Style((theme+1)%names.Length);else if(e.X>=Width-86)ToggleMixer();else RefreshMic(true);drag=false;};
  MouseWheel+=(s,e)=>{if(e.Delta!=0)ResizeTo(target+20*Math.Sign(e.Delta));};
  Shown+=delegate{InitSize();ready=true;RefreshMic(false);PaintFrame();if(!Bind(Keys.F8))MessageBox.Show("F8 已被占用。请退出旧版后右键选择 F8，或选择其他按键。");Frame();timer.Tick+=delegate{Frame();};timer.Start();};
- FormClosed+=delegate{Save();timer.Dispose();output.Dispose();if(key!=Keys.None)UnregisterHotKey(Handle,(int)key);};
+ FormClosed+=delegate{Save();timer.Dispose();output.Dispose();if(mixer!=null)mixer.Dispose();if(settingsHub!=null)settingsHub.Dispose();if(key!=Keys.None)UnregisterHotKey(Handle,(int)key);};
+}
+void ToggleMixer(){
+ if(mixer==null||mixer.IsDisposed)mixer=new MicDotMixer.MixerPopupForm(demo);
+ string sub=theme>=9?names[theme].Split('·')[0].Trim()+"主题":"";
+ mixer.ToggleNearCapsule(new Rectangle(Left+12,Top+12,Width-24,64),!Pale(theme),Col(theme,0),Col(theme,1),Col(theme,4),sub);
+}
+void ShowSettingsHub(){
+ if(settingsHub==null||settingsHub.IsDisposed){
+ settingsHub=new MicDotMixer.SettingsHubForm(
+ names,theme,target,play,key,Thumb,
+ delegate(int idx){Style(idx);},
+ delegate(int len){ResizeTo(len);},
+ delegate(bool on){play=on;if(!play)output.Dispose();nextMeter=0;Frame();Save();},
+ delegate(Keys k){if(!Bind(k))MessageBox.Show("快捷键被占用，请选择其他按键。");},
+ delegate{ToggleMixer();},
+ delegate{RefreshMic(true);});
+ }else{settingsHub.SyncState(theme,target,play,key);}
+ if(!settingsHub.Visible)settingsHub.Show();
+ settingsHub.Activate();
 }
 bool drag;
 [STAThread]static void Main(string[] args){
@@ -358,6 +399,40 @@ bool drag;
  for(int k=0;k<3;k++){var save=canvas.Save();canvas.TranslateTransform(18,17+k*98);Draw(canvas,j>=60,Keys.F8,false,300,.27f+.12f*Sin(j*Math.PI/15),9+k,9+k,1,j/30f);canvas.Restore(save);}
  b.Save("frames/"+j.ToString("000")+".png",System.Drawing.Imaging.ImageFormat.Png);}}
  result+="120 animation frames x 3 portraits OK\n";
+ // Test WASAPI real session enumeration + demo mixer popup render
+ var realSessions=MicDotMixer.WasapiMixerBackend.GetSessions(false);
+ result+="WASAPI real sessions read OK: count="+realSessions.Count+"\n";
+ using(var mp=new MicDotMixer.MixerPopupForm(true)){
+ mp.SetDarkTheme(true);mp.RefreshSessions();mp.Location=new Point(200,200);mp.Opacity=1;mp.Show();Application.DoEvents();
+ using(var mb=new Bitmap(mp.Width,mp.Height)){mp.DrawToBitmap(mb,new Rectangle(0,0,mp.Width,mp.Height));mb.Save("mixer-dark.png",System.Drawing.Imaging.ImageFormat.Png);}
+ mp.SetDarkTheme(false);Application.DoEvents();
+ using(var mb2=new Bitmap(mp.Width,mp.Height)){mp.DrawToBitmap(mb2,new Rectangle(0,0,mp.Width,mp.Height));mb2.Save("mixer-light.png",System.Drawing.Imaging.ImageFormat.Png);}
+ mp.Hide();}
+ using(var cap=new Bitmap(340,88))using(var cg=Graphics.FromImage(cap)){
+ cg.Clear(Color.FromArgb(20,24,32));cg.TranslateTransform(12,12);Draw(cg,false,Keys.F8,true,316,0.38f,0,0,1);
+ cap.Save("capsule-with-mixer.png",System.Drawing.Imaging.ImageFormat.Png);}
+ // Export anime mixer + themed popup showcase (桃桃 / 阿澈 / 小雪)
+ using(var mp=new MicDotMixer.MixerPopupForm(true)){
+ using(var bmp=new Bitmap(1140,420))using(var ag=Graphics.FromImage(bmp)){
+ ag.Clear(Color.FromArgb(236,238,248));
+ int[] ats={9,10,11};
+ for(int i=0;i<3;i++){
+ int t=ats[i],ox=24+i*370;
+ var save=ag.Save();ag.TranslateTransform(ox,18);
+ Draw(ag,false,Keys.F8,false,340,0.42f,t,t,1,0.5f);
+ ag.Restore(save);
+ mp.SetThemePalette(!Pale(t),Col(t,0),Col(t,1),Col(t,4),names[t].Split('·')[0].Trim()+"主题");
+ mp.RefreshSessions();mp.Location=new Point(-3000,-3000);mp.Opacity=1;mp.Show();Application.DoEvents();
+ using(var mb=new Bitmap(mp.Width,mp.Height)){mp.DrawToBitmap(mb,new Rectangle(0,0,mp.Width,mp.Height));ag.DrawImage(mb,ox,96);}
+ }
+ bmp.Save("mixer-anime-themes.png",System.Drawing.Imaging.ImageFormat.Png);}
+ mp.Hide();}
+ result+="Mixer dark/light + anime 3-theme previews rendered OK\n";
+ using(var hub=new MicDotMixer.SettingsHubForm(names,0,300,true,Keys.F8,Thumb,delegate{},delegate{},delegate{},delegate{},delegate{},delegate{})){
+ hub.Location=new Point(-3000,-3000);hub.Show();Application.DoEvents();
+ using(var hb=new Bitmap(hub.Width,hub.Height)){hub.DrawToBitmap(hb,new Rectangle(0,0,hub.Width,hub.Height));hb.Save("settings-hub.png",System.Drawing.Imaging.ImageFormat.Png);}
+ hub.Hide();}
+ result+="SettingsHub UI preview rendered OK\n";
  using(var bmp=new Bitmap(1392,820))using(var g=Graphics.FromImage(bmp)){
  using(var bg=new LinearGradientBrush(new Point(0,0),new Point(1392,820),Color.FromArgb(231,235,255),Color.FromArgb(253,237,242)))g.FillRectangle(bg,0,0,1392,820);
  g.ScaleTransform(2,2);for(int i=0;i<3;i++){
